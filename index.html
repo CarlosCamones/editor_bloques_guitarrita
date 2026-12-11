@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anotador de Acordes de Guitarra</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Zonas clicables en el diapasón SVG */
+    .fret-hit:hover {
+      fill: rgba(15, 23, 42, 0.08);
+    }
+    .top-hit:hover {
+      fill: rgba(15, 23, 42, 0.08);
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* Estilos limpios para Imprimir / Exportar a PDF */
+    @media print {
+      @page {
+        margin: 12mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      main {
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+      #chords-grid {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 14px !important;
+      }
+      .chord-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        padding: 10px !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased selection:bg-slate-900 selection:text-white">
+
+  <!-- =========================================================
+       ENCABEZADO EN FLUJO NORMAL (SIN SUPERPOSICIONES)
+       ========================================================= -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
+    <!-- Fila principal de controles -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      
+      <!-- Izquierda: Logo + Título editable + Selector de cuadernos -->
+      <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-sm" title="Anotador de Acordes">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </div>
+
+        <input
+          id="sheet-title-input"
+          type="text"
+          placeholder="Nombre de la canción..."
+          class="bg-transparent font-bold text-base sm:text-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300 rounded-lg px-2 py-1 w-44 sm:w-56 truncate hover:bg-slate-100 transition"
+          aria-label="Título del cuaderno o canción"
+        />
+
+        <div class="flex items-center gap-1.5">
+          <select
+            id="sheet-selector"
+            class="text-xs font-medium bg-slate-100 border border-slate-200 text-slate-700 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-300 max-w-[150px] truncate cursor-pointer"
+            title="Cambiar de cuaderno"
+          ></select>
+          <button
+            id="btn-new-sheet"
+            type="button"
+            class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            title="Nuevo cuaderno"
+            aria-label="Nuevo cuaderno"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button
+            id="btn-delete-sheet"
+            type="button"
+            class="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 hover:text-rose-600 text-slate-500 transition"
+            title="Eliminar o vaciar cuaderno actual"
+            aria-label="Eliminar cuaderno actual"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Derecha: Guardar / Código, Imprimir PDF y + Agregar -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          id="btn-backup-modal"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 shadow-sm transition whitespace-nowrap"
+          title="Guardar o cargar mediante código compacto"
+        >
+          <span id="backup-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="backup-btn-label">Guardar / Código</span>
+        </button>
+
+        <button
+          id="btn-print"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition whitespace-nowrap"
+          title="Imprimir o guardar como PDF"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          <span>Imprimir / PDF</span>
+        </button>
+
+        <button
+          id="btn-add-top"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm active:scale-[0.98] transition whitespace-nowrap"
+        >
+          + Agregar
+        </button>
+      </div>
+    </div>
+
+    <!-- Banner de aviso apilado debajo en flujo normal -->
+    <div id="local-notice-bar" class="bg-amber-50 border-t border-amber-200/80 px-4 py-1.5 text-[11px] sm:text-xs text-amber-900 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+      <span>Tus cuadernos se guardan solo en este navegador. Al salir, guarda tu código para no perderlos.</span>
+      <button id="btn-notice-backup" type="button" class="font-bold underline underline-offset-2 hover:text-amber-700 transition">
+        Obtener código
+      </button>
+      <button id="btn-dismiss-notice" type="button" class="ml-1 text-amber-700/70 hover:text-amber-900 font-bold px-1" title="Ocultar aviso" aria-label="Ocultar aviso">
+        ×
+      </button>
+    </div>
+  </header>
+
+  <!-- Título solo visible al imprimir / exportar PDF -->
+  <div class="hidden print-only pb-4 mb-5 border-b border-slate-300">
+    <h1 id="print-title" class="text-2xl font-extrabold text-slate-900"></h1>
+  </div>
+
+  <!-- =========================================================
+       LIENZO PRINCIPAL
+       ========================================================= -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <!-- Estado vacío -->
+    <div
+      id="empty-state"
+      class="no-print hidden min-h-[68vh] rounded-3xl border-2 border-dashed border-slate-200 bg-white flex flex-col items-center justify-center text-center p-8"
+    >
+      <div class="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center mb-5 text-slate-600">
+        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+          <line x1="8" y1="3" x2="8" y2="21"></line>
+          <line x1="12" y1="3" x2="12" y2="21"></line>
+          <line x1="16" y1="3" x2="16" y2="21"></line>
+          <line x1="4" y1="9" x2="20" y2="9"></line>
+          <line x1="4" y1="15" x2="20" y2="15"></line>
+          <circle cx="8" cy="12" r="1.5" fill="currentColor"></circle>
+          <circle cx="16" cy="18" r="1.5" fill="currentColor"></circle>
+        </svg>
+      </div>
+      <h2 class="text-xl font-bold text-slate-900 mb-2">Tu libreta de acordes está en blanco</h2>
+      <p class="text-sm text-slate-500 max-w-md mb-6">
+        Presiona <strong>+ Agregar</strong> para buscar un acorde rápido o dibujar las bolitas tú mismo mientras ves un video. La app detecta el nombre del acorde automáticamente.
+      </p>
+      <button
+        id="btn-add-empty"
+        type="button"
+        class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-base font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-md active:scale-[0.98] transition"
+      >
+        + Agregar
+      </button>
+    </div>
+
+    <!-- Cuadrícula de tarjetas de acordes -->
+    <div id="chords-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
+  </main>
+
+  <!-- =========================================================
+       MODAL EDITOR DE ACORDES
+       ========================================================= -->
+  <div
+    id="chord-modal"
+    class="no-print fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/50 backdrop-blur-sm overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-heading"
+  >
+    <div class="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[94vh]">
+      
+      <!-- Header del Modal -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="modal-heading" class="text-lg font-bold text-slate-900">Nuevo acorde</h3>
+          <p class="text-xs text-slate-500">Carga una plantilla rápida o haz clic directo en el diapasón.</p>
+        </div>
+        <button
+          id="btn-close-modal"
+          type="button"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+          aria-label="Cerrar editor"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Cuerpo del Modal -->
+      <div class="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Columna Izquierda: Buscador, Nombre/Detector, Rango y Cejilla -->
+        <div class="lg:col-span-6 space-y-4">
+          
+          <!-- A. Buscador rápido de plantillas -->
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <label for="template-search" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              Cargar acorde rápido
+            </label>
+            <div class="relative">
+              <input
+                id="template-search"
+                type="text"
+                autocomplete="off"
+                placeholder="Ej: G, Cm, F#m, Gmaj7, Cadd9, B5, D/F#..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl text-sm bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <!-- Sugerencias desplegables -->
+              <div
+                id="template-dropdown"
+                class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto z-20 divide-y divide-slate-100"
+              ></div>
+            </div>
+
+            <!-- Selector rápido de Nota Raíz + Cualidad -->
+            <div class="space-y-1.5 pt-0.5">
+              <div id="quick-roots" class="flex flex-wrap gap-1">
+                <button type="button" data-root="C" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">C</button>
+                <button type="button" data-root="C#" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">C#</button>
+                <button type="button" data-root="D" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">D</button>
+                <button type="button" data-root="Eb" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">Eb</button>
+                <button type="button" data-root="E" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">E</button>
+                <button type="button" data-root="F" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">F</button>
+                <button type="button" data-root="F#" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">F#</button>
+                <button type="button" data-root="G" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">G</button>
+                <button type="button" data-root="Ab" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">Ab</button>
+                <button type="button" data-root="A" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">A</button>
+                <button type="button" data-root="Bb" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">Bb</button>
+                <button type="button" data-root="B" class="quick-root-btn px-2 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white transition">B</button>
+              </div>
+              <div id="quick-qualities" class="flex flex-wrap gap-1">
+                <button type="button" data-qual="" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-900 text-white transition">Mayor</button>
+                <button type="button" data-qual="m" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">m</button>
+                <button type="button" data-qual="7" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">7</button>
+                <button type="button" data-qual="maj7" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">maj7</button>
+                <button type="button" data-qual="m7" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">m7</button>
+                <button type="button" data-qual="sus2" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">sus2</button>
+                <button type="button" data-qual="sus4" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">sus4</button>
+                <button type="button" data-qual="add9" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">add9</button>
+                <button type="button" data-qual="5" class="quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition">5</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. Nombre del acorde + Identificador en tiempo real + Nota -->
+          <div class="space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="chord-name" class="block text-xs font-semibold text-slate-600 mb-1">Nombre del acorde</label>
+                <input
+                  id="chord-name"
+                  type="text"
+                  placeholder="Auto si queda vacío"
+                  class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label for="chord-note" class="block text-xs font-semibold text-slate-600 mb-1">Nota / Sección (opcional)</label>
+                <input
+                  id="chord-note"
+                  type="text"
+                  placeholder="Ej: Intro, Rasgueo suave"
+                  class="w-full px-3.5 py-2 rounded-xl text-sm bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+              </div>
+            </div>
+
+            <!-- Banda del detector automático -->
+            <div id="detector-bar" class="flex flex-wrap items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs">
+              <span class="text-slate-500 font-medium">Detectado:</span>
+              <span class="text-slate-400 italic">Marca notas en el diapasón</span>
+            </div>
+          </div>
+
+          <!-- C. Rango de trastes (validado entre 3 y 7 trastes) -->
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Rango de trastes</span>
+              <span id="fret-range-badge" class="text-[11px] font-semibold text-slate-700 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">Trastes 1 al 5</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="fret-from" class="block text-[11px] font-medium text-slate-600 mb-1">Desde traste</label>
+                <select id="fret-from" class="w-full px-3 py-1.5 rounded-xl text-sm bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+              </div>
+              <div>
+                <label for="fret-to" class="block text-[11px] font-medium text-slate-600 mb-1">Hasta traste</label>
+                <select id="fret-to" class="w-full px-3 py-1.5 rounded-xl text-sm bg-white border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+              </div>
+            </div>
+          </div>
+
+          <!-- D. Cejilla -->
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Cejilla</span>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input id="barre-toggle" type="checkbox" class="sr-only peer" />
+                <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-slate-900 relative transition after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                <span id="barre-toggle-label" class="text-xs font-semibold text-slate-600">Desactivada</span>
+              </label>
+            </div>
+
+            <div id="barre-controls" class="hidden grid grid-cols-3 gap-2 pt-1">
+              <div>
+                <label for="barre-fret" class="block text-[11px] font-medium text-slate-600 mb-1">En traste</label>
+                <select id="barre-fret" class="w-full px-2 py-1.5 rounded-xl text-xs bg-white border border-slate-200"></select>
+              </div>
+              <div>
+                <label for="barre-from-string" class="block text-[11px] font-medium text-slate-600 mb-1">Desde cuerda</label>
+                <select id="barre-from-string" class="w-full px-2 py-1.5 rounded-xl text-xs bg-white border border-slate-200">
+                  <option value="6">6ª (E)</option>
+                  <option value="5">5ª (A)</option>
+                  <option value="4">4ª (D)</option>
+                  <option value="3">3ª (G)</option>
+                  <option value="2">2ª (B)</option>
+                  <option value="1">1ª (e)</option>
+                </select>
+              </div>
+              <div>
+                <label for="barre-to-string" class="block text-[11px] font-medium text-slate-600 mb-1">Hasta cuerda</label>
+                <select id="barre-to-string" class="w-full px-2 py-1.5 rounded-xl text-xs bg-white border border-slate-200">
+                  <option value="1">1ª (e)</option>
+                  <option value="2">2ª (B)</option>
+                  <option value="3">3ª (G)</option>
+                  <option value="4">4ª (D)</option>
+                  <option value="5">5ª (A)</option>
+                  <option value="6">6ª (E)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Columna Derecha: Diapasón interactivo -->
+        <div class="lg:col-span-6 flex flex-col items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <div class="w-full flex items-center justify-between mb-2">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Diapasón interactivo</span>
+              <p class="text-[11px] text-slate-500">Clic arriba: <strong>O</strong> / <strong>X</strong> · Clic en traste: <strong>●</strong></p>
+            </div>
+            <button
+              id="btn-clear-chord"
+              type="button"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
+            >
+              Limpiar
+            </button>
+          </div>
+
+          <div id="editor-svg-container" class="w-full max-w-[300px] my-auto select-none"></div>
+
+          <div class="w-full flex items-center justify-center pt-3 mt-2 border-t border-slate-200/70">
+            <button
+              id="btn-play-editor"
+              type="button"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 shadow-sm active:scale-[0.98] transition"
+            >
+              <svg class="w-4 h-4 text-slate-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              Probar sonido
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Footer del Modal -->
+      <div class="px-5 sm:px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-end gap-2">
+        <button
+          id="btn-cancel-modal"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition"
+        >
+          Cancelar
+        </button>
+        <button
+          id="btn-save-and-another"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-200 hover:bg-slate-300 text-slate-900 transition"
+        >
+          Guardar y otro +
+        </button>
+        <button
+          id="btn-save-chord"
+          type="button"
+          class="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition"
+        >
+          Guardar
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL GUARDAR Y CARGAR POR CÓDIGO + RECIENTES
+       ========================================================= -->
+  <div
+    id="backup-modal"
+    class="no-print fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-950/50 backdrop-blur-sm overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="backup-modal-title"
+  >
+    <div class="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-xl my-auto overflow-hidden flex flex-col max-h-[92vh]">
+      
+      <!-- Header -->
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="backup-modal-title" class="text-lg font-bold text-slate-900">Guardar y cargar por código</h3>
+          <p class="text-xs text-slate-500">Sin cuentas ni base de datos: guarda tus cuadernos en un código compacto.</p>
+        </div>
+        <button
+          id="btn-close-backup"
+          type="button"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+          aria-label="Cerrar ventana de respaldo"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Pestañas -->
+      <div class="px-5 sm:px-6 pt-4">
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+          <button id="tab-save" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition">
+            Guardar código
+          </button>
+          <button id="tab-load" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+            Cargar / Recientes
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenido -->
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-5">
+
+        <!-- PESTAÑA GUARDAR -->
+        <div id="panel-save" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
+              <input type="radio" name="backup-scope" value="all" checked class="mt-0.5 accent-slate-900" />
+              <div>
+                <div class="text-xs font-bold text-slate-900">Todos los cuadernos</div>
+                <div class="text-[11px] text-slate-500">Recomendado antes de salir</div>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
+              <input type="radio" name="backup-scope" value="current" class="mt-0.5 accent-slate-900" />
+              <div>
+                <div class="text-xs font-bold text-slate-900">Solo cuaderno actual</div>
+                <div class="text-[11px] text-slate-500">Ideal para compartir 1 canción</div>
+              </div>
+            </label>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-700">Tu código portable</span>
+              <span id="backup-code-meta" class="text-[11px] font-medium text-slate-500">Calculando...</span>
+            </div>
+            <textarea
+              id="backup-code-output"
+              readonly
+              rows="4"
+              class="w-full p-3.5 rounded-2xl font-mono text-xs leading-relaxed bg-slate-50 border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 resize-none select-all"
+            ></textarea>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <button
+              id="btn-copy-code"
+              type="button"
+              class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm active:scale-[0.99] transition"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span id="btn-copy-code-text">Copiar código</span>
+            </button>
+            <button
+              id="btn-download-file"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              title="Descargar respaldo ligero en archivo .acordes"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Descargar .acordes</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- PESTAÑA CARGAR + RECIENTES -->
+        <div id="panel-load" class="hidden space-y-5">
+          <div class="space-y-2.5">
+            <label for="backup-code-input" class="block text-xs font-semibold text-slate-700">
+              Pega un código <span class="font-mono text-slate-500">ACRD1-...</span> o <span class="font-mono text-slate-500">ACRDALL1-...</span>
+            </label>
+            <textarea
+              id="backup-code-input"
+              rows="3"
+              placeholder="Pega aquí tu código guardado..."
+              class="w-full p-3 rounded-2xl font-mono text-xs bg-white border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 resize-none"
+            ></textarea>
+
+            <div id="backup-load-error" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"></div>
+
+            <div id="backup-import-mode-box" class="hidden p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <p id="backup-import-summary" class="text-xs font-semibold text-slate-800"></p>
+              <div class="flex flex-wrap gap-2">
+                <button id="btn-import-merge" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">
+                  Agregar a los actuales
+                </button>
+                <button id="btn-import-replace" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-700 transition">
+                  Reemplazar todo
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                id="btn-load-code"
+                type="button"
+                class="flex-1 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition"
+              >
+                Cargar código
+              </button>
+              <label class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Importar .acordes</span>
+                <input id="input-upload-file" type="file" accept=".acordes,.txt" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Recientes (esta sesión)</h4>
+              <span class="text-[11px] text-amber-700 font-medium">Se borran al cerrar la pestaña</span>
+            </div>
+            <div id="session-recents-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL DE CONFIRMACIÓN (SIN confirm() NATIVO)
+       ========================================================= -->
+  <div
+    id="confirm-modal"
+    class="no-print fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h4 id="confirm-title" class="text-base font-bold text-slate-900">Confirmar</h4>
+      <p id="confirm-message" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-xl text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Cancelar</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de notificaciones -->
+  <div
+    id="toast"
+    class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. UTILIDADES GENERALES Y NOTIFICACIONES
+      // =========================================================
+      const STORAGE_KEY = 'guitar_chords_notebook_v2';
+      const SESSION_RECENTS_KEY = 'guitar_chords_session_recents_v2';
+
+      function uid() {
+        return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function escapeXml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      let toastTimer = null;
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0', 'translate-y-2');
+        toastEl.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('opacity-0', 'translate-y-2');
+          toastEl.classList.remove('opacity-100', 'translate-y-0');
+        }, 2200);
+      }
+
+      // Modal de confirmación personalizado
+      const confirmModal = document.getElementById('confirm-modal');
+      const confirmTitle = document.getElementById('confirm-title');
+      const confirmMessage = document.getElementById('confirm-message');
+      const confirmOkBtn = document.getElementById('confirm-ok');
+      const confirmCancelBtn = document.getElementById('confirm-cancel');
+      let confirmCallback = null;
+
+      function openConfirm(title, message, onConfirm) {
+        confirmTitle.textContent = title;
+        confirmMessage.textContent = message;
+        confirmCallback = onConfirm;
+        confirmModal.classList.remove('hidden');
+        confirmModal.classList.add('flex');
+      }
+
+      function closeConfirm() {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+        confirmCallback = null;
+      }
+
+      confirmCancelBtn.addEventListener('click', closeConfirm);
+      confirmOkBtn.addEventListener('click', () => {
+        if (typeof confirmCallback === 'function') confirmCallback();
+        closeConfirm();
+      });
+
+      // =========================================================
+      // 2. MOTOR MUSICAL: NOTAS, DETECTOR Y SONIDO (WEB AUDIO API)
+      // =========================================================
+      // Afinación estándar MIDI: 6ª(E2=40), 5ª(A2=45), 4ª(D3=50), 3ª(G3=55), 2ª(B3=59), 1ª(E4=64)
+      const STRING_OPEN_MIDI = { 6: 40, 5: 45, 4: 50, 3: 55, 2: 59, 1: 64 };
+      const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+      // Regla de precedencia por cuerda:
+      // X (muteada) > bolita negra en traste > cejilla (si aplica) > O (al aire)
+      function getEffectiveStringFret(chord, stringNum) {
+        const om = chord.openMuted && chord.openMuted[stringNum];
+        if (om === 'X') return null;
+
+        const dotFret = chord.dots && typeof chord.dots[stringNum] === 'number' ? chord.dots[stringNum] : null;
+        let barreFret = null;
+        if (chord.barre && chord.barre.enabled) {
+          const minS = Math.min(chord.barre.fromString, chord.barre.toString);
+          const maxS = Math.max(chord.barre.fromString, chord.barre.toString);
+          if (stringNum >= minS && stringNum <= maxS) {
+            barreFret = chord.barre.fret;
+          }
+        }
+
+        if (dotFret !== null && barreFret !== null) {
+          return Math.max(dotFret, barreFret);
+        }
+        if (dotFret !== null) return dotFret;
+        if (barreFret !== null) return barreFret;
+        if (om === 'O') return 0;
+
+        // Si no hay marca explícita, en posición abierta (traste 1) solo suena si se marcó O o si el acorde tiene notas
+        return null;
+      }
+
+      // Devuelve las notas MIDI que suenan ordenadas de 6ª a 1ª
+      function getSoundingMidiNotes(chord) {
+        const notes = [];
+        for (let s = 6; s >= 1; s--) {
+          const fret = getEffectiveStringFret(chord, s);
+          if (fret !== null) {
+            notes.push(STRING_OPEN_MIDI[s] + fret);
+          }
+        }
+        return notes;
+      }
+
+      // Fórmulas de intervalos para el identificador automático
+      const CHORD_FORMULAS = [
+        { suffix: '', intervals: [0, 4, 7], priority: 10 },
+        { suffix: 'm', intervals: [0, 3, 7], priority: 10 },
+        { suffix: '5', intervals: [0, 7], priority: 8 },
+        { suffix: '7', intervals: [0, 4, 7, 10], priority: 9 },
+        { suffix: 'maj7', intervals: [0, 4, 7, 11], priority: 9 },
+        { suffix: 'm7', intervals: [0, 3, 7, 10], priority: 9 },
+        { suffix: 'sus2', intervals: [0, 2, 7], priority: 8 },
+        { suffix: 'sus4', intervals: [0, 5, 7], priority: 8 },
+        { suffix: 'add9', intervals: [0, 2, 4, 7], priority: 8 },
+        { suffix: 'madd9', intervals: [0, 2, 3, 7], priority: 7 },
+        { suffix: '6', intervals: [0, 4, 7, 9], priority: 7 },
+        { suffix: 'm6', intervals: [0, 3, 7, 9], priority: 7 },
+        { suffix: 'dim', intervals: [0, 3, 6], priority: 7 },
+        { suffix: 'aug', intervals: [0, 4, 8], priority: 7 },
+        { suffix: '7sus4', intervals: [0, 5, 7, 10], priority: 6 },
+        { suffix: '9', intervals: [0, 2, 4, 7, 10], priority: 6 },
+        { suffix: 'm9', intervals: [0, 2, 3, 7, 10], priority: 6 },
+      ];
+
+      function detectChords(chord) {
+        const midiNotes = getSoundingMidiNotes(chord);
+        if (midiNotes.length < 2) return [];
+
+        const bassPc = midiNotes[0] % 12;
+        const pcSet = new Set(midiNotes.map((n) => n % 12));
+        if (pcSet.size < 2) return [];
+
+        const candidates = [];
+        for (let root = 0; root < 12; root++) {
+          if (!pcSet.has(root)) continue;
+          const relSet = new Set([...pcSet].map((pc) => (pc - root + 12) % 12));
+
+          for (const f of CHORD_FORMULAS) {
+            const exact =
+              relSet.size === f.intervals.length &&
+              f.intervals.every((iv) => relSet.has(iv));
+            if (exact) {
+              const isRootBass = root === bassPc;
+              const name =
+                NOTE_NAMES[root] +
+                f.suffix +
+                (isRootBass ? '' : '/' + NOTE_NAMES[bassPc]);
+              const score = f.priority * 10 + (isRootBass ? 25 : 0);
+              candidates.push({ name, score });
+            }
+          }
+        }
+
+        candidates.sort((a, b) => b.score - a.score);
+        const unique = [];
+        for (const c of candidates) {
+          if (!unique.includes(c.name)) unique.push(c.name);
+        }
+        return unique.slice(0, 3);
+      }
+
+      // Sintetizador acústico suave (Web Audio API)
+      let audioCtx = null;
+      function strumChord(chord) {
+        const midiNotes = getSoundingMidiNotes(chord);
+        if (midiNotes.length === 0) {
+          showToast('Marca al menos una nota para escuchar el acorde');
+          return;
+        }
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          midiNotes.forEach((midi, idx) => {
+            const freq = 440 * Math.pow(2, (midi - 69) / 12);
+            const startTime = now + idx * 0.042;
+            const duration = 1.6;
+
+            const osc1 = audioCtx.createOscillator();
+            const osc2 = audioCtx.createOscillator();
+            const filter = audioCtx.createBiquadFilter();
+            const gain = audioCtx.createGain();
+
+            osc1.type = 'triangle';
+            osc2.type = 'sine';
+            osc1.frequency.setValueAtTime(freq, startTime);
+            osc2.frequency.setValueAtTime(freq * 2, startTime);
+
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(2400, startTime);
+            filter.frequency.exponentialRampToValueAtTime(480, startTime + duration);
+
+            gain.gain.setValueAtTime(0.0001, startTime);
+            gain.gain.linearRampToValueAtTime(0.14 / Math.sqrt(midiNotes.length), startTime + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+            const osc2Gain = audioCtx.createGain();
+            osc2Gain.gain.setValueAtTime(0.25, startTime);
+
+            osc1.connect(filter);
+            osc2.connect(osc2Gain);
+            osc2Gain.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc1.start(startTime);
+            osc2.start(startTime);
+            osc1.stop(startTime + duration + 0.05);
+            osc2.stop(startTime + duration + 0.05);
+          });
+        } catch (err) {
+          console.error('Error de audio:', err);
+        }
+      }
+
+      // =========================================================
+      // 3. BIBLIOTECA DE PLANTILLAS (ABIERTOS + CEJILLAS E y A)
+      // =========================================================
+      function makeTpl(name, label, fromFret, toFret, dots, openMuted, barre = null) {
+        return {
+          name,
+          label,
+          fromFret,
+          toFret,
+          dots,
+          openMuted,
+          barre: barre || { enabled: false, fret: fromFret, fromString: 6, toString: 1 },
+        };
+      }
+
+      const OPEN_TEMPLATES = [
+        makeTpl('C', 'Abierto', 1, 5, { 5: 3, 4: 2, 2: 1 }, { 6: 'X', 3: 'O', 1: 'O' }),
+        makeTpl('Cmaj7', 'Abierto', 1, 5, { 5: 3, 4: 2 }, { 6: 'X', 3: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('C7', 'Abierto', 1, 5, { 5: 3, 4: 2, 3: 3, 2: 1 }, { 6: 'X', 1: 'O' }),
+        makeTpl('Cadd9', 'Abierto', 1, 5, { 5: 3, 4: 2, 2: 3, 1: 3 }, { 6: 'X', 3: 'O' }),
+        makeTpl('D', 'Abierto', 1, 5, { 3: 2, 2: 3, 1: 2 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('Dm', 'Abierto', 1, 5, { 3: 2, 2: 3, 1: 1 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('D7', 'Abierto', 1, 5, { 3: 2, 2: 1, 1: 2 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('Dmaj7', 'Abierto', 1, 5, { 3: 2, 2: 2, 1: 2 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('Dm7', 'Abierto', 1, 5, { 3: 2, 2: 1, 1: 1 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('Dsus2', 'Abierto', 1, 5, { 3: 2, 2: 3 }, { 6: 'X', 5: 'X', 4: 'O', 1: 'O' }),
+        makeTpl('Dsus4', 'Abierto', 1, 5, { 3: 2, 2: 3, 1: 3 }, { 6: 'X', 5: 'X', 4: 'O' }),
+        makeTpl('D/F#', 'Inversión', 1, 5, { 6: 2, 3: 2, 2: 3, 1: 2 }, { 5: 'X', 4: 'O' }),
+        makeTpl('E', 'Abierto', 1, 5, { 5: 2, 4: 2, 3: 1 }, { 6: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('Em', 'Abierto', 1, 5, { 5: 2, 4: 2 }, { 6: 'O', 3: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('E7', 'Abierto', 1, 5, { 5: 2, 3: 1 }, { 6: 'O', 4: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('Em7', 'Abierto', 1, 5, { 5: 2, 4: 2, 2: 3 }, { 6: 'O', 3: 'O', 1: 'O' }),
+        makeTpl('Esus4', 'Abierto', 1, 5, { 5: 2, 4: 2, 3: 2 }, { 6: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('Fmaj7', 'Abierto', 1, 5, { 4: 3, 3: 2, 2: 1 }, { 6: 'X', 5: 'X', 1: 'O' }),
+        makeTpl('G', 'Abierto', 1, 5, { 6: 3, 5: 2, 1: 3 }, { 4: 'O', 3: 'O', 2: 'O' }),
+        makeTpl('G7', 'Abierto', 1, 5, { 6: 3, 5: 2, 1: 1 }, { 4: 'O', 3: 'O', 2: 'O' }),
+        makeTpl('Gmaj7', 'Abierto', 1, 5, { 6: 3, 5: 2, 1: 2 }, { 4: 'O', 3: 'O', 2: 'O' }),
+        makeTpl('A', 'Abierto', 1, 5, { 4: 2, 3: 2, 2: 2 }, { 6: 'X', 5: 'O', 1: 'O' }),
+        makeTpl('Am', 'Abierto', 1, 5, { 4: 2, 3: 2, 2: 1 }, { 6: 'X', 5: 'O', 1: 'O' }),
+        makeTpl('A7', 'Abierto', 1, 5, { 4: 2, 2: 2 }, { 6: 'X', 5: 'O', 3: 'O', 1: 'O' }),
+        makeTpl('Amaj7', 'Abierto', 1, 5, { 4: 2, 3: 1, 2: 2 }, { 6: 'X', 5: 'O', 1: 'O' }),
+        makeTpl('Am7', 'Abierto', 1, 5, { 4: 2, 2: 1 }, { 6: 'X', 5: 'O', 3: 'O', 1: 'O' }),
+        makeTpl('Asus2', 'Abierto', 1, 5, { 4: 2, 3: 2 }, { 6: 'X', 5: 'O', 2: 'O', 1: 'O' }),
+        makeTpl('Asus4', 'Abierto', 1, 5, { 4: 2, 3: 2, 2: 3 }, { 6: 'X', 5: 'O', 1: 'O' }),
+        makeTpl('B7', 'Abierto', 1, 5, { 5: 2, 4: 1, 3: 2, 1: 2 }, { 6: 'X', 2: 'O' }),
+        makeTpl('C/G', 'Inversión', 1, 5, { 6: 3, 5: 3, 4: 2, 2: 1 }, { 3: 'O', 1: 'O' }),
+      ];
+
+      // Generación automática de acordes con cejilla (forma E y forma A) y Power Chords (5) en las 12 tonalidades
+      function buildGeneratedTemplates() {
+        const list = [...OPEN_TEMPLATES];
+        for (let r = 0; r < 12; r++) {
+          const root = NOTE_NAMES[r];
+          // Traste raíz en 6ª cuerda (E=4)
+          const fE = (r - 4 + 12) % 12 || 12;
+          // Traste raíz en 5ª cuerda (A=9)
+          const fA = (r - 9 + 12) % 12 || 12;
+
+          // Forma E con cejilla
+          const fromE = Math.max(1, fE);
+          const toE = Math.min(24, fromE + 4);
+          list.push(makeTpl(root, `Cejilla traste ${fE} (Forma E)`, fromE, toE, { 5: fE + 2, 4: fE + 2, 3: fE + 1 }, {}, { enabled: true, fret: fE, fromString: 6, toString: 1 }));
+          list.push(makeTpl(root + 'm', `Cejilla traste ${fE} (Forma Em)`, fromE, toE, { 5: fE + 2, 4: fE + 2 }, {}, { enabled: true, fret: fE, fromString: 6, toString: 1 }));
+          list.push(makeTpl(root + '7', `Cejilla traste ${fE} (Forma E7)`, fromE, toE, { 5: fE + 2, 3: fE + 1 }, {}, { enabled: true, fret: fE, fromString: 6, toString: 1 }));
+          list.push(makeTpl(root + 'm7', `Cejilla traste ${fE} (Forma Em7)`, fromE, toE, { 5: fE + 2 }, {}, { enabled: true, fret: fE, fromString: 6, toString: 1 }));
+          list.push(makeTpl(root + 'sus4', `Cejilla traste ${fE} (Forma E)`, fromE, toE, { 5: fE + 2, 4: fE + 2, 3: fE + 2 }, {}, { enabled: true, fret: fE, fromString: 6, toString: 1 }));
+          list.push(makeTpl(root + '5', `Power Chord (6ª traste ${fE})`, fromE, toE, { 6: fE, 5: fE + 2, 4: fE + 2 }, { 3: 'X', 2: 'X', 1: 'X' }));
+
+          // Forma A con cejilla
+          const fromA = Math.max(1, fA);
+          const toA = Math.min(24, fromA + 4);
+          list.push(makeTpl(root, `Cejilla traste ${fA} (Forma A)`, fromA, toA, { 4: fA + 2, 3: fA + 2, 2: fA + 2 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + 'm', `Cejilla traste ${fA} (Forma Am)`, fromA, toA, { 4: fA + 2, 3: fA + 2, 2: fA + 1 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + '7', `Cejilla traste ${fA} (Forma A7)`, fromA, toA, { 4: fA + 2, 2: fA + 2 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + 'maj7', `Cejilla traste ${fA} (Forma Amaj7)`, fromA, toA, { 4: fA + 2, 3: fA + 1, 2: fA + 2 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + 'm7', `Cejilla traste ${fA} (Forma Am7)`, fromA, toA, { 4: fA + 2, 2: fA + 1 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + 'sus2', `Cejilla traste ${fA} (Forma Asus2)`, fromA, toA, { 4: fA + 2, 3: fA + 2 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+          list.push(makeTpl(root + 'add9', `Cejilla traste ${fA} (Forma A)`, fromA, toA, { 4: fA + 2, 3: fA + 4, 2: fA + 2 }, { 6: 'X' }, { enabled: true, fret: fA, fromString: 5, toString: 1 }));
+        }
+        return list;
+      }
+
+      const CHORD_TEMPLATES = buildGeneratedTemplates();
+
+      // =========================================================
+      // 4. GENERADOR DE DIAGRAMA SVG (NÍTIDO E INTERACTIVO)
+      // =========================================================
+      function buildChordSVG(chord, interactive = false) {
+        const fromFret = Math.max(1, Number(chord.fromFret) || 1);
+        const toFret = Math.max(fromFret + 2, Math.min(24, Number(chord.toFret) || fromFret + 4));
+        const numFrets = toFret - fromFret + 1;
+
+        const width = 220;
+        const leftPad = 38;
+        const rightPad = 22;
+        const topPad = 34;
+        const bottomPad = 24;
+        const gridW = width - leftPad - rightPad;
+        const stringGap = gridW / 5;
+        const fretGap = 32;
+        const gridH = numFrets * fretGap;
+        const height = topPad + gridH + bottomPad;
+
+        const stringX = (s) => leftPad + (6 - s) * stringGap;
+        const fretY = (fIdx) => topPad + fIdx * fretGap;
+
+        const parts = [];
+        parts.push(`<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto block" xmlns="http://www.w3.org/2000/svg">`);
+
+        // Cejuela superior si empieza en traste 1
+        if (fromFret === 1) {
+          parts.push(`<line x1="${leftPad - 1}" y1="${topPad}" x2="${leftPad + gridW + 1}" y2="${topPad}" stroke="#0f172a" stroke-width="5" stroke-linecap="round" />`);
+        } else {
+          parts.push(`<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + gridW}" y2="${topPad}" stroke="#64748b" stroke-width="1.5" />`);
+          parts.push(`<text x="${leftPad - 10}" y="${topPad + fretGap / 2 + 4}" text-anchor="end" font-size="12" font-weight="700" fill="#0f172a">${fromFret}fr</text>`);
+        }
+
+        // Líneas horizontales de trastes
+        for (let i = 1; i <= numFrets; i++) {
+          const y = fretY(i);
+          parts.push(`<line x1="${leftPad}" y1="${y}" x2="${leftPad + gridW}" y2="${y}" stroke="#cbd5e1" stroke-width="1.4" />`);
+        }
+
+        // Líneas verticales de cuerdas (6ª más gruesa a 1ª más fina)
+        for (let s = 6; s >= 1; s--) {
+          const x = stringX(s);
+          const sw = 1.0 + (s - 1) * 0.22;
+          parts.push(`<line x1="${x}" y1="${topPad}" x2="${x}" y2="${topPad + gridH}" stroke="#334155" stroke-width="${sw.toFixed(2)}" />`);
+        }
+
+        // Etiquetas de cuerdas abajo (E A D G B e)
+        const sLabels = { 6: 'E', 5: 'A', 4: 'D', 3: 'G', 2: 'B', 1: 'e' };
+        for (let s = 6; s >= 1; s--) {
+          parts.push(`<text x="${stringX(s)}" y="${topPad + gridH + 16}" text-anchor="middle" font-size="10" font-weight="600" fill="#94a3b8">${sLabels[s]}</text>`);
+        }
+
+        // Cejilla (barre)
+        if (chord.barre && chord.barre.enabled && chord.barre.fret >= fromFret && chord.barre.fret <= toFret) {
+          const bFretIdx = chord.barre.fret - fromFret;
+          const cy = topPad + bFretIdx * fretGap + fretGap / 2;
+          const x1 = Math.min(stringX(chord.barre.fromString), stringX(chord.barre.toString));
+          const x2 = Math.max(stringX(chord.barre.fromString), stringX(chord.barre.toString));
+          parts.push(`<rect x="${x1 - 8}" y="${cy - 8}" width="${x2 - x1 + 16}" height="16" rx="8" fill="#0f172a" />`);
+        }
+
+        // Bolitas negras en cada cuerda
+        for (let s = 6; s >= 1; s--) {
+          const f = chord.dots && chord.dots[s];
+          if (typeof f === 'number' && f >= fromFret && f <= toFret) {
+            const cx = stringX(s);
+            const cy = topPad + (f - fromFret) * fretGap + fretGap / 2;
+            parts.push(`<circle cx="${cx}" cy="${cy}" r="8.5" fill="#0f172a" />`);
+          }
+        }
+
+        // Marcadores superiores O / X
+        for (let s = 6; s >= 1; s--) {
+          const x = stringX(s);
+          const cy = topPad - 15;
+          const om = chord.openMuted && chord.openMuted[s];
+          if (om === 'O') {
+            parts.push(`<circle cx="${x}" cy="${cy}" r="5.5" fill="none" stroke="#0f172a" stroke-width="2" />`);
+          } else if (om === 'X') {
+            parts.push(`<line x1="${x - 4.5}" y1="${cy - 4.5}" x2="${x + 4.5}" y2="${cy + 4.5}" stroke="#64748b" stroke-width="2" stroke-linecap="round" />`);
+            parts.push(`<line x1="${x + 4.5}" y1="${cy - 4.5}" x2="${x - 4.5}" y2="${cy + 4.5}" stroke="#64748b" stroke-width="2" stroke-linecap="round" />`);
+          }
+        }
+
+        // Áreas clicables solo en el editor
+        if (interactive) {
+          for (let s = 6; s >= 1; s--) {
+            const x = stringX(s);
+            parts.push(`<rect class="top-hit cursor-pointer" data-top-string="${s}" x="${x - stringGap / 2}" y="2" width="${stringGap}" height="${topPad - 4}" rx="6" fill="transparent" />`);
+            for (let i = 0; i < numFrets; i++) {
+              const f = fromFret + i;
+              const y = topPad + i * fretGap;
+              parts.push(`<rect class="fret-hit cursor-pointer" data-string="${s}" data-fret="${f}" x="${x - stringGap / 2}" y="${y}" width="${stringGap}" height="${fretGap}" rx="6" fill="transparent" />`);
+            }
+          }
+        }
+
+        parts.push('</svg>');
+        return parts.join('');
+      }
+
+      // =========================================================
+      // 5. ESTADO DE LA APP Y PERSISTENCIA (localStorage)
+      // =========================================================
+      let hasUnsavedBackup = false;
+
+      function createDefaultSheet(title = 'Mi Canción') {
+        return { id: uid(), title, chords: [] };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+              return parsed;
+            }
+          }
+        } catch (err) {
+          console.error('Error leyendo localStorage:', err);
+        }
+        const first = createDefaultSheet('Mi Canción');
+        return { activeSheetId: first.id, sheets: [first] };
+      }
+
+      let appState = loadState();
+
+      function getActiveSheet() {
+        let s = appState.sheets.find((x) => x.id === appState.activeSheetId);
+        if (!s) {
+          s = appState.sheets[0];
+          appState.activeSheetId = s.id;
+        }
+        return s;
+      }
+
+      function getTotalChordsCount() {
+        return appState.sheets.reduce((acc, s) => acc + (s.chords ? s.chords.length : 0), 0);
+      }
+
+      function updateBackupIndicatorUI() {
+        const dot = document.getElementById('backup-status-dot');
+        const label = document.getElementById('backup-btn-label');
+        const noticeBar = document.getElementById('local-notice-bar');
+        const hasChords = getTotalChordsCount() > 0;
+
+        if (hasUnsavedBackup && hasChords) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+          label.textContent = 'Guardar / Código';
+          if (noticeBar) noticeBar.classList.remove('opacity-60');
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+          label.textContent = hasChords ? 'Código al día' : 'Guardar / Código';
+          if (noticeBar && hasChords) noticeBar.classList.add('opacity-60');
+        }
+      }
+
+      function saveState(fromUserEdit = true) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        } catch (err) {
+          console.error('Error guardando localStorage:', err);
+        }
+        if (fromUserEdit) {
+          hasUnsavedBackup = getTotalChordsCount() > 0;
+        }
+        updateBackupIndicatorUI();
+      }
+
+      // =========================================================
+      // 6. RENDERIZADO DEL LIENZO PRINCIPAL Y BARRA SUPERIOR
+      // =========================================================
+      const sheetTitleInput = document.getElementById('sheet-title-input');
+      const sheetSelector = document.getElementById('sheet-selector');
+      const printTitleEl = document.getElementById('print-title');
+      const emptyStateEl = document.getElementById('empty-state');
+      const chordsGrid = document.getElementById('chords-grid');
+
+      function renderHeader() {
+        const sheet = getActiveSheet();
+        sheetTitleInput.value = sheet.title || '';
+        printTitleEl.textContent = sheet.title || 'Hoja de Acordes';
+
+        sheetSelector.innerHTML = '';
+        appState.sheets.forEach((s) => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.title || 'Sin título';
+          if (s.id === sheet.id) opt.selected = true;
+          sheetSelector.appendChild(opt);
+        });
+      }
+
+      function renderChords() {
+        const sheet = getActiveSheet();
+        chordsGrid.innerHTML = '';
+
+        if (!sheet.chords || sheet.chords.length === 0) {
+          emptyStateEl.classList.remove('hidden');
+          chordsGrid.classList.add('hidden');
+          return;
+        }
+
+        emptyStateEl.classList.add('hidden');
+        chordsGrid.classList.remove('hidden');
+
+        sheet.chords.forEach((chord, idx) => {
+          const card = document.createElement('article');
+          card.className = 'chord-card group bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:shadow-md transition flex flex-col items-center';
+
+          const leftDisabled = idx === 0 ? 'opacity-30 pointer-events-none' : '';
+          const rightDisabled = idx === sheet.chords.length - 1 ? 'opacity-30 pointer-events-none' : '';
+
+          const actionsHtml = `
+            <div class="no-print w-full flex items-center justify-between mb-2">
+              <div class="flex items-center gap-0.5">
+                <button type="button" data-action="left" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition ${leftDisabled}" title="Mover a la izquierda">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <button type="button" data-action="right" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition ${rightDisabled}" title="Mover a la derecha">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+              </div>
+              <div class="flex items-center gap-0.5">
+                <button type="button" data-action="play" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition" title="Escuchar acorde">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                </button>
+                <button type="button" data-action="edit" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition" title="Editar">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                </button>
+                <button type="button" data-action="duplicate" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition" title="Duplicar">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                </button>
+                <button type="button" data-action="delete" data-id="${chord.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Eliminar">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                </button>
+              </div>
+            </div>
+          `;
+
+          const titleHtml = `
+            <div class="text-center mb-1 min-h-[28px]">
+              <h3 class="text-lg font-extrabold tracking-tight text-slate-900 leading-tight">${escapeXml(chord.name || 'Acorde')}</h3>
+              ${chord.note ? `<p class="text-xs text-slate-500 mt-0.5">${escapeXml(chord.note)}</p>` : ''}
+            </div>
+          `;
+
+          const svgWrap = `<div class="w-full max-w-[230px]">${buildChordSVG(chord, false)}</div>`;
+
+          card.innerHTML = actionsHtml + titleHtml + svgWrap;
+          chordsGrid.appendChild(card);
+        });
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderChords();
+      }
+
+      chordsGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        const sheet = getActiveSheet();
+        const idx = sheet.chords.findIndex((c) => c.id === id);
+        if (idx === -1) return;
+
+        if (action === 'play') {
+          strumChord(sheet.chords[idx]);
+        } else if (action === 'edit') {
+          openChordModal(sheet.chords[idx]);
+        } else if (action === 'duplicate') {
+          const copy = JSON.parse(JSON.stringify(sheet.chords[idx]));
+          copy.id = uid();
+          sheet.chords.splice(idx + 1, 0, copy);
+          saveState();
+          renderChords();
+          showToast('Acorde duplicado');
+        } else if (action === 'delete') {
+          sheet.chords.splice(idx, 1);
+          saveState();
+          renderChords();
+          showToast('Acorde eliminado');
+        } else if (action === 'left' && idx > 0) {
+          [sheet.chords[idx - 1], sheet.chords[idx]] = [sheet.chords[idx], sheet.chords[idx - 1]];
+          saveState();
+          renderChords();
+        } else if (action === 'right' && idx < sheet.chords.length - 1) {
+          [sheet.chords[idx + 1], sheet.chords[idx]] = [sheet.chords[idx], sheet.chords[idx + 1]];
+          saveState();
+          renderChords();
+        }
+      });
+
+      // =========================================================
+      // 7. MODAL EDITOR DE ACORDES (FLUJO DETERMINISTA)
+      // =========================================================
+      const chordModal = document.getElementById('chord-modal');
+      const modalHeading = document.getElementById('modal-heading');
+      const templateSearch = document.getElementById('template-search');
+      const templateDropdown = document.getElementById('template-dropdown');
+      const inputChordName = document.getElementById('chord-name');
+      const inputChordNote = document.getElementById('chord-note');
+      const detectorBar = document.getElementById('detector-bar');
+      const selectFretFrom = document.getElementById('fret-from');
+      const selectFretTo = document.getElementById('fret-to');
+      const fretRangeBadge = document.getElementById('fret-range-badge');
+      const barreToggle = document.getElementById('barre-toggle');
+      const barreToggleLabel = document.getElementById('barre-toggle-label');
+      const barreControls = document.getElementById('barre-controls');
+      const selectBarreFret = document.getElementById('barre-fret');
+      const selectBarreFrom = document.getElementById('barre-from-string');
+      const selectBarreTo = document.getElementById('barre-to-string');
+      const editorSvgContainer = document.getElementById('editor-svg-container');
+
+      let editingChordId = null;
+      let draftChord = createEmptyDraft();
+      let lastDetected = [];
+      let selectedQuickQual = '';
+
+      function createEmptyDraft() {
+        return {
+          id: uid(),
+          name: '',
+          note: '',
+          fromFret: 1,
+          toFret: 5,
+          dots: {},
+          openMuted: {},
+          barre: { enabled: false, fret: 1, fromString: 6, toString: 1 },
+        };
+      }
+
+      function populateFretFromSelect() {
+        selectFretFrom.innerHTML = '';
+        for (let i = 1; i <= 22; i++) {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = `Traste ${i}`;
+          selectFretFrom.appendChild(opt);
+        }
+      }
+
+      function populateFretToSelect() {
+        const minTo = Math.min(24, draftChord.fromFret + 2);
+        const maxTo = Math.min(24, draftChord.fromFret + 6);
+        selectFretTo.innerHTML = '';
+        for (let i = minTo; i <= maxTo; i++) {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = `Traste ${i}`;
+          selectFretTo.appendChild(opt);
+        }
+        if (draftChord.toFret < minTo) draftChord.toFret = minTo;
+        if (draftChord.toFret > maxTo) draftChord.toFret = maxTo;
+        selectFretTo.value = draftChord.toFret;
+      }
+
+      function populateBarreFretSelect() {
+        selectBarreFret.innerHTML = '';
+        for (let f = draftChord.fromFret; f <= draftChord.toFret; f++) {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = `Traste ${f}`;
+          selectBarreFret.appendChild(opt);
+        }
+        if (draftChord.barre.fret < draftChord.fromFret || draftChord.barre.fret > draftChord.toFret) {
+          draftChord.barre.fret = draftChord.fromFret;
+        }
+        selectBarreFret.value = draftChord.barre.fret;
+      }
+
+      function sanitizeDraftToRange() {
+        const { fromFret, toFret } = draftChord;
+        for (let s = 6; s >= 1; s--) {
+          if (typeof draftChord.dots[s] === 'number') {
+            if (draftChord.dots[s] < fromFret || draftChord.dots[s] > toFret) {
+              delete draftChord.dots[s];
+            }
+          }
+        }
+        if (draftChord.barre.enabled) {
+          if (draftChord.barre.fret < fromFret || draftChord.barre.fret > toFret) {
+            draftChord.barre.fret = fromFret;
+          }
+        }
+      }
+
+      function renderDetectorBar() {
+        lastDetected = detectChords(draftChord);
+        if (lastDetected.length === 0) {
+          detectorBar.innerHTML = `
+            <span class="text-slate-500 font-medium">Detectado:</span>
+            <span class="text-slate-400 italic">Marca notas en el diapasón</span>
+          `;
+          return;
+        }
+        const pills = lastDetected
+          .map((name, idx) => {
+            const cls =
+              idx === 0
+                ? 'bg-slate-900 text-white hover:bg-slate-700'
+                : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-200';
+            return `<button type="button" data-detected-name="${escapeXml(name)}" class="px-2.5 py-0.5 rounded-full font-bold transition ${cls}" title="Clic para usar este nombre">${escapeXml(name)}</button>`;
+          })
+          .join('');
+        detectorBar.innerHTML = `<span class="text-slate-500 font-medium">Detectado:</span> ${pills}`;
+      }
+
+      function renderEditorPreview() {
+        fretRangeBadge.textContent = `Trastes ${draftChord.fromFret} al ${draftChord.toFret}`;
+        editorSvgContainer.innerHTML = buildChordSVG(draftChord, true);
+        renderDetectorBar();
+      }
+
+      function syncEditorControls() {
+        inputChordName.value = draftChord.name;
+        inputChordNote.value = draftChord.note;
+        selectFretFrom.value = draftChord.fromFret;
+        populateFretToSelect();
+        populateBarreFretSelect();
+
+        barreToggle.checked = !!draftChord.barre.enabled;
+        barreToggleLabel.textContent = draftChord.barre.enabled ? 'Activada' : 'Desactivada';
+        barreControls.classList.toggle('hidden', !draftChord.barre.enabled);
+        selectBarreFrom.value = draftChord.barre.fromString;
+        selectBarreTo.value = draftChord.barre.toString;
+
+        renderEditorPreview();
+      }
+
+      function openChordModal(existingChord = null) {
+        templateSearch.value = '';
+        templateDropdown.classList.add('hidden');
+
+        if (existingChord) {
+          editingChordId = existingChord.id;
+          draftChord = JSON.parse(JSON.stringify(existingChord));
+          if (!draftChord.barre) {
+            draftChord.barre = { enabled: false, fret: draftChord.fromFret, fromString: 6, toString: 1 };
+          }
+          modalHeading.textContent = 'Editar acorde';
+        } else {
+          editingChordId = null;
+          draftChord = createEmptyDraft();
+          modalHeading.textContent = 'Nuevo acorde';
+        }
+
+        syncEditorControls();
+        chordModal.classList.remove('hidden');
+        chordModal.classList.add('flex');
+      }
+
+      function closeChordModal() {
+        chordModal.classList.add('hidden');
+        chordModal.classList.remove('flex');
+      }
+
+      detectorBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-detected-name]');
+        if (!btn) return;
+        inputChordName.value = btn.dataset.detectedName;
+        draftChord.name = btn.dataset.detectedName;
+      });
+
+      editorSvgContainer.addEventListener('click', (e) => {
+        const topHit = e.target.closest('[data-top-string]');
+        if (topHit) {
+          const s = Number(topHit.dataset.topString);
+          const current = draftChord.openMuted[s] || '';
+          const next = current === '' ? 'O' : current === 'O' ? 'X' : '';
+          if (next === '') {
+            delete draftChord.openMuted[s];
+          } else {
+            draftChord.openMuted[s] = next;
+            delete draftChord.dots[s];
+          }
+          renderEditorPreview();
+          return;
+        }
+
+        const fretHit = e.target.closest('[data-string][data-fret]');
+        if (fretHit) {
+          const s = Number(fretHit.dataset.string);
+          const f = Number(fretHit.dataset.fret);
+          if (draftChord.dots[s] === f) {
+            delete draftChord.dots[s];
+          } else {
+            draftChord.dots[s] = f;
+            delete draftChord.openMuted[s];
+          }
+          renderEditorPreview();
+        }
+      });
+
+      selectFretFrom.addEventListener('change', () => {
+        const oldSpan = draftChord.toFret - draftChord.fromFret;
+        draftChord.fromFret = Number(selectFretFrom.value);
+        draftChord.toFret = Math.min(24, draftChord.fromFret + Math.max(2, Math.min(6, oldSpan)));
+        populateFretToSelect();
+        sanitizeDraftToRange();
+        populateBarreFretSelect();
+        renderEditorPreview();
+      });
+
+      selectFretTo.addEventListener('change', () => {
+        draftChord.toFret = Number(selectFretTo.value);
+        sanitizeDraftToRange();
+        populateBarreFretSelect();
+        renderEditorPreview();
+      });
+
+      barreToggle.addEventListener('change', () => {
+        draftChord.barre.enabled = barreToggle.checked;
+        if (draftChord.barre.enabled) {
+          draftChord.barre.fret = Number(selectBarreFret.value) || draftChord.fromFret;
+        }
+        barreToggleLabel.textContent = draftChord.barre.enabled ? 'Activada' : 'Desactivada';
+        barreControls.classList.toggle('hidden', !draftChord.barre.enabled);
+        renderEditorPreview();
+      });
+
+      selectBarreFret.addEventListener('change', () => {
+        draftChord.barre.fret = Number(selectBarreFret.value);
+        renderEditorPreview();
+      });
+
+      selectBarreFrom.addEventListener('change', () => {
+        draftChord.barre.fromString = Number(selectBarreFrom.value);
+        renderEditorPreview();
+      });
+
+      selectBarreTo.addEventListener('change', () => {
+        draftChord.barre.toString = Number(selectBarreTo.value);
+        renderEditorPreview();
+      });
+
+      document.getElementById('btn-clear-chord').addEventListener('click', () => {
+        draftChord.dots = {};
+        draftChord.openMuted = {};
+        draftChord.barre.enabled = false;
+        syncEditorControls();
+      });
+
+      document.getElementById('btn-play-editor').addEventListener('click', () => {
+        strumChord(draftChord);
+      });
+
+      // =========================================================
+      // 8. BUSCADOR DE PLANTILLAS DE ACORDES
+      // =========================================================
+      function renderTemplateDropdown(query) {
+        const q = query.trim().toLowerCase();
+        if (!q) {
+          templateDropdown.classList.add('hidden');
+          return;
+        }
+
+        const matches = CHORD_TEMPLATES.filter((t) =>
+          t.name.toLowerCase().includes(q)
+        )
+          .sort((a, b) => {
+            const an = a.name.toLowerCase();
+            const bn = b.name.toLowerCase();
+            const aExact = an === q ? 0 : an.startsWith(q) ? 1 : 2;
+            const bExact = bn === q ? 0 : bn.startsWith(q) ? 1 : 2;
+            if (aExact !== bExact) return aExact - bExact;
+            return an.length - bn.length;
+          })
+          .slice(0, 14);
+
+        if (matches.length === 0) {
+          templateDropdown.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-400">Sin resultados para "${escapeXml(query)}"</div>`;
+          templateDropdown.classList.remove('hidden');
+          return;
+        }
+
+        templateDropdown.innerHTML = matches
+          .map(
+            (t, idx) => `
+            <button type="button" data-tpl-idx="${idx}" class="w-full px-3.5 py-2 text-left hover:bg-slate-100 flex items-center justify-between transition">
+              <span class="text-sm font-bold text-slate-900">${escapeXml(t.name)}</span>
+              <span class="text-[11px] font-medium text-slate-500">${escapeXml(t.label)}</span>
+            </button>
+          `
+          )
+          .join('');
+
+        templateDropdown._matches = matches;
+        templateDropdown.classList.remove('hidden');
+      }
+
+      function applyTemplate(tpl) {
+        draftChord.name = tpl.name;
+        draftChord.fromFret = tpl.fromFret;
+        draftChord.toFret = tpl.toFret;
+        draftChord.dots = JSON.parse(JSON.stringify(tpl.dots));
+        draftChord.openMuted = JSON.parse(JSON.stringify(tpl.openMuted));
+        draftChord.barre = JSON.parse(JSON.stringify(tpl.barre));
+
+        templateSearch.value = '';
+        templateDropdown.classList.add('hidden');
+        syncEditorControls();
+      }
+
+      templateSearch.addEventListener('input', () => {
+        renderTemplateDropdown(templateSearch.value);
+      });
+
+      templateDropdown.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tpl-idx]');
+        if (!btn || !templateDropdown._matches) return;
+        const tpl = templateDropdown._matches[Number(btn.dataset.tplIdx)];
+        if (tpl) applyTemplate(tpl);
+      });
+
+      // Selector rápido de cualidad
+      document.getElementById('quick-qualities').addEventListener('click', (e) => {
+        const btn = e.target.closest('.quick-qual-btn');
+        if (!btn) return;
+        selectedQuickQual = btn.dataset.qual || '';
+        document.querySelectorAll('.quick-qual-btn').forEach((b) => {
+          b.className = 'quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-200 transition';
+        });
+        btn.className = 'quick-qual-btn px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-900 text-white transition';
+      });
+
+      // Selector rápido de nota raíz -> carga directamente el acorde si existe o muestra opciones
+      document.getElementById('quick-roots').addEventListener('click', (e) => {
+        const btn = e.target.closest('.quick-root-btn');
+        if (!btn) return;
+        const target = btn.dataset.root + selectedQuickQual;
+        const exactMatch = CHORD_TEMPLATES.find((t) => t.name.toLowerCase() === target.toLowerCase());
+        if (exactMatch) {
+          applyTemplate(exactMatch);
+        } else {
+          templateSearch.value = target;
+          templateSearch.focus();
+          renderTemplateDropdown(target);
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#template-search') && !e.target.closest('#template-dropdown') && !e.target.closest('#quick-roots')) {
+          templateDropdown.classList.add('hidden');
+        }
+      });
+
+      // =========================================================
+      // 9. GUARDADO DE ACORDES Y EVENTOS DEL HEADER
+      // =========================================================
+      function saveDraftChord(andAnother = false) {
+        const manualName = inputChordName.value.trim();
+        draftChord.name = manualName || lastDetected[0] || 'Acorde';
+        draftChord.note = inputChordNote.value.trim();
+
+        const sheet = getActiveSheet();
+        if (editingChordId) {
+          const idx = sheet.chords.findIndex((c) => c.id === editingChordId);
+          if (idx !== -1) {
+            sheet.chords[idx] = JSON.parse(JSON.stringify(draftChord));
+          }
+          showToast('Acorde actualizado');
+        } else {
+          sheet.chords.push(JSON.parse(JSON.stringify(draftChord)));
+          showToast(`Acorde ${draftChord.name} guardado`);
+        }
+
+        saveState(true);
+        renderChords();
+
+        if (andAnother) {
+          editingChordId = null;
+          draftChord = createEmptyDraft();
+          modalHeading.textContent = 'Nuevo acorde';
+          templateSearch.value = '';
+          templateDropdown.classList.add('hidden');
+          syncEditorControls();
+          templateSearch.focus();
+        } else {
+          closeChordModal();
+        }
+      }
+
+      document.getElementById('btn-save-chord').addEventListener('click', () => saveDraftChord(false));
+      document.getElementById('btn-save-and-another').addEventListener('click', () => saveDraftChord(true));
+      document.getElementById('btn-cancel-modal').addEventListener('click', closeChordModal);
+      document.getElementById('btn-close-modal').addEventListener('click', closeChordModal);
+
+      document.getElementById('btn-add-top').addEventListener('click', () => openChordModal(null));
+      document.getElementById('btn-add-empty').addEventListener('click', () => openChordModal(null));
+      document.getElementById('btn-print').addEventListener('click', () => window.print());
+
+      document.getElementById('btn-dismiss-notice').addEventListener('click', () => {
+        document.getElementById('local-notice-bar').classList.add('hidden');
+      });
+
+      sheetTitleInput.addEventListener('input', () => {
+        const sheet = getActiveSheet();
+        sheet.title = sheetTitleInput.value;
+        printTitleEl.textContent = sheet.title || 'Hoja de Acordes';
+        const opt = sheetSelector.querySelector(`option[value="${sheet.id}"]`);
+        if (opt) opt.textContent = sheet.title || 'Sin título';
+        saveState(true);
+      });
+
+      sheetSelector.addEventListener('change', () => {
+        appState.activeSheetId = sheetSelector.value;
+        saveState(false);
+        renderAll();
+      });
+
+      document.getElementById('btn-new-sheet').addEventListener('click', () => {
+        const newSheet = createDefaultSheet(`Canción ${appState.sheets.length + 1}`);
+        appState.sheets.push(newSheet);
+        appState.activeSheetId = newSheet.id;
+        saveState(true);
+        renderAll();
+        sheetTitleInput.focus();
+        sheetTitleInput.select();
+        showToast('Nuevo cuaderno creado');
+      });
+
+      document.getElementById('btn-delete-sheet').addEventListener('click', () => {
+        const sheet = getActiveSheet();
+        if (appState.sheets.length === 1) {
+          openConfirm(
+            'Vaciar cuaderno',
+            'Este es tu único cuaderno. ¿Quieres borrar todos sus acordes para empezar en blanco?',
+            () => {
+              sheet.chords = [];
+              saveState(true);
+              renderAll();
+              showToast('Cuaderno vaciado');
+            }
+          );
+          return;
+        }
+        openConfirm(
+          'Eliminar cuaderno',
+          `¿Seguro que quieres eliminar "${sheet.title || 'este cuaderno'}" y todos sus acordes?`,
+          () => {
+            appState.sheets = appState.sheets.filter((s) => s.id !== sheet.id);
+            appState.activeSheetId = appState.sheets[0].id;
+            saveState(true);
+            renderAll();
+            showToast('Cuaderno eliminado');
+          }
+        );
+      });
+
+      // =========================================================
+      // 10. SISTEMA DE CÓDIGO COMPACTO, RECIENTES Y ALERTA AL SALIR
+      // =========================================================
+      const backupModal = document.getElementById('backup-modal');
+      const tabSave = document.getElementById('tab-save');
+      const tabLoad = document.getElementById('tab-load');
+      const panelSave = document.getElementById('panel-save');
+      const panelLoad = document.getElementById('panel-load');
+      const backupCodeOutput = document.getElementById('backup-code-output');
+      const backupCodeMeta = document.getElementById('backup-code-meta');
+      const btnCopyCode = document.getElementById('btn-copy-code');
+      const btnCopyCodeText = document.getElementById('btn-copy-code-text');
+      const backupCodeInput = document.getElementById('backup-code-input');
+      const backupLoadError = document.getElementById('backup-load-error');
+      const backupImportModeBox = document.getElementById('backup-import-mode-box');
+      const backupImportSummary = document.getElementById('backup-import-summary');
+      const sessionRecentsList = document.getElementById('session-recents-list');
+
+      let pendingImportSheets = null;
+
+      function escField(str) {
+        return String(str || '')
+          .replace(/%/g, '%25')
+          .replace(/~/g, '%7E')
+          .replace(/\|/g, '%7C')
+          .replace(/\n/g, '%0A')
+          .replace(/\r/g, '')
+          .replace(/\x1E/g, '%1E');
+      }
+
+      function unescField(str) {
+        try {
+          return decodeURIComponent(str || '');
+        } catch {
+          return str || '';
+        }
+      }
+
+      function packSheetsToCompactText(sheets) {
+        return sheets
+          .map((sheet) => {
+            const title = escField(sheet.title || 'Sin título');
+            const chordsStr = (sheet.chords || [])
+              .map((c) => {
+                const name = escField(c.name || '');
+                const fromFret = Math.max(1, Number(c.fromFret) || 1);
+                const numFrets = Math.max(3, Math.min(7, (Number(c.toFret) || fromFret + 4) - fromFret + 1));
+                const sParts = [];
+                for (let s = 6; s >= 1; s--) {
+                  if (c.openMuted && c.openMuted[s] === 'X') sParts.push('x');
+                  else if (c.openMuted && c.openMuted[s] === 'O') sParts.push('o');
+                  else if (c.dots && typeof c.dots[s] === 'number') sParts.push(String(c.dots[s]));
+                  else sParts.push('-');
+                }
+                const barre =
+                  c.barre && c.barre.enabled
+                    ? `${c.barre.fret}.${c.barre.fromString}.${c.barre.toString}`
+                    : '';
+                const note = escField(c.note || '');
+                return `${name}~${fromFret}~${numFrets}~${sParts.join(',')}~${barre}~${note}`;
+              })
+              .join('|');
+            return `${title}\n${chordsStr}`;
+          })
+          .join('\x1E');
+      }
+
+      function unpackCompactTextToSheets(text) {
+        if (typeof text !== 'string' || !text.length) {
+          throw new Error('Contenido vacío');
+        }
+        return text.split('\x1E').map((block) => {
+          const nlIdx = block.indexOf('\n');
+          const rawTitle = nlIdx === -1 ? block : block.slice(0, nlIdx);
+          const rawChords = nlIdx === -1 ? '' : block.slice(nlIdx + 1);
+          const chords = [];
+
+          if (rawChords.trim().length > 0) {
+            rawChords.split('|').forEach((cStr) => {
+              const parts = cStr.split('~');
+              if (parts.length < 4) return;
+              const name = unescField(parts[0]);
+              const fromFret = Math.max(1, parseInt(parts[1], 10) || 1);
+              const numFrets = Math.max(3, Math.min(7, parseInt(parts[2], 10) || 5));
+              const toFret = Math.min(24, fromFret + numFrets - 1);
+              const sParts = (parts[3] || '').split(',');
+              const dots = {};
+              const openMuted = {};
+              for (let i = 0; i < 6; i++) {
+                const s = 6 - i;
+                const v = sParts[i];
+                if (v === 'x') openMuted[s] = 'X';
+                else if (v === 'o') openMuted[s] = 'O';
+                else if (v && v !== '-' && !isNaN(Number(v))) dots[s] = Number(v);
+              }
+              let barre = { enabled: false, fret: fromFret, fromString: 6, toString: 1 };
+              if (parts[4]) {
+                const bp = parts[4].split('.');
+                if (bp.length === 3) {
+                  barre = {
+                    enabled: true,
+                    fret: Number(bp[0]) || fromFret,
+                    fromString: Number(bp[1]) || 6,
+                    toString: Number(bp[2]) || 1,
+                  };
+                }
+              }
+              const note = unescField(parts[5] || '');
+              chords.push({ id: uid(), name, note, fromFret, toFret, dots, openMuted, barre });
+            });
+          }
+
+          return {
+            id: uid(),
+            title: unescField(rawTitle) || 'Cuaderno importado',
+            chords,
+          };
+        });
+      }
+
+      function fnv1a4(str) {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 0x01000193);
+        }
+        return (h >>> 0).toString(36).padStart(4, '0').slice(-4);
+      }
+
+      function bytesToBase64Url(bytes) {
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) {
+          bin += String.fromCharCode(bytes[i]);
+        }
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      }
+
+      function base64UrlToBytes(b64url) {
+        let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      async function compressBytes(rawBytes) {
+        if (typeof CompressionStream !== 'undefined') {
+          try {
+            const cs = new CompressionStream('deflate-raw');
+            const writer = cs.writable.getWriter();
+            writer.write(rawBytes);
+            writer.close();
+            const chunks = [];
+            const reader = cs.readable.getReader();
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+            }
+            const totalLen = chunks.reduce((a, b) => a + b.length, 0);
+            const out = new Uint8Array(totalLen + 1);
+            out[0] = 1;
+            let offset = 1;
+            for (const ch of chunks) {
+              out.set(ch, offset);
+              offset += ch.length;
+            }
+            return out;
+          } catch {}
+        }
+        const out = new Uint8Array(rawBytes.length + 1);
+        out[0] = 0;
+        out.set(rawBytes, 1);
+        return out;
+      }
+
+      async function decompressBytes(payloadBytes) {
+        if (!payloadBytes || payloadBytes.length < 1) {
+          throw new Error('Datos inválidos');
+        }
+        const mode = payloadBytes[0];
+        const body = payloadBytes.slice(1);
+        if (mode === 0) return body;
+        if (mode === 1 && typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          writer.write(body);
+          writer.close();
+          const chunks = [];
+          const reader = ds.readable.getReader();
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+          }
+          const totalLen = chunks.reduce((a, b) => a + b.length, 0);
+          const out = new Uint8Array(totalLen);
+          let offset = 0;
+          for (const ch of chunks) {
+            out.set(ch, offset);
+            offset += ch.length;
+          }
+          return out;
+        }
+        throw new Error('Tu navegador no puede descomprimir este código');
+      }
+
+      async function encodeBackupCode(scope) {
+        const sheets = scope === 'current' ? [getActiveSheet()] : appState.sheets;
+        const prefix = scope === 'current' ? 'ACRD1-' : 'ACRDALL1-';
+        const compactText = packSheetsToCompactText(sheets);
+        const rawBytes = new TextEncoder().encode(compactText);
+        const compressed = await compressBytes(rawBytes);
+        const b64 = bytesToBase64Url(compressed);
+        const checksum = fnv1a4(prefix + b64);
+        return `${prefix}${b64}.${checksum}`;
+      }
+
+      async function decodeBackupCode(rawCode) {
+        const clean = String(rawCode || '').trim().replace(/\s+/g, '');
+        let scope = null;
+        let prefix = '';
+
+        if (clean.startsWith('ACRDALL1-')) {
+          scope = 'all';
+          prefix = 'ACRDALL1-';
+        } else if (clean.startsWith('ACRD1-')) {
+          scope = 'current';
+          prefix = 'ACRD1-';
+        } else {
+          throw new Error('El código debe empezar con ACRD1- o ACRDALL1-.');
+        }
+
+        const rest = clean.slice(prefix.length);
+        const dotIdx = rest.lastIndexOf('.');
+        if (dotIdx === -1) {
+          throw new Error('El código está incompleto (falta el código de verificación al final).');
+        }
+
+        const b64 = rest.slice(0, dotIdx);
+        const checksum = rest.slice(dotIdx + 1);
+        if (fnv1a4(prefix + b64) !== checksum) {
+          throw new Error('El código está dañado o le faltan caracteres. Verifica que lo copiaste completo.');
+        }
+
+        const payloadBytes = base64UrlToBytes(b64);
+        const rawBytes = await decompressBytes(payloadBytes);
+        const compactText = new TextDecoder().decode(rawBytes);
+        const sheets = unpackCompactTextToSheets(compactText);
+        return { scope, sheets };
+      }
+
+      function loadSessionRecents() {
+        try {
+          const raw = sessionStorage.getItem(SESSION_RECENTS_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveSessionRecent(scope, code) {
+        const sheets = scope === 'current' ? [getActiveSheet()] : appState.sheets;
+        const totalChords = sheets.reduce((a, s) => a + (s.chords ? s.chords.length : 0), 0);
+        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const label =
+          scope === 'current'
+            ? sheets[0].title || 'Cuaderno actual'
+            : `Todos (${sheets.length} ${sheets.length === 1 ? 'cuaderno' : 'cuadernos'})`;
+
+        let recents = loadSessionRecents().filter((r) => r.code !== code);
+        recents.unshift({ id: uid(), time: timeStr, label, chordsCount: totalChords, scope, code });
+        recents = recents.slice(0, 8);
+        try {
+          sessionStorage.setItem(SESSION_RECENTS_KEY, JSON.stringify(recents));
+        } catch {}
+        renderSessionRecents();
+      }
+
+      function renderSessionRecents() {
+        const recents = loadSessionRecents();
+        if (recents.length === 0) {
+          sessionRecentsList.innerHTML =
+            '<p class="text-xs text-slate-400 italic py-2">Aún no has guardado ningún código en esta sesión.</p>';
+          return;
+        }
+        sessionRecentsList.innerHTML = recents
+          .map(
+            (r) => `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-800 truncate">${escapeXml(r.label)}</div>
+                <div class="text-[11px] text-slate-500">${escapeXml(r.time)} · ${r.chordsCount} ${r.chordsCount === 1 ? 'acorde' : 'acordes'}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-recent-copy="${r.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 transition">Copiar</button>
+                <button type="button" data-recent-open="${r.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">Abrir</button>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      function copyTextSafely(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch {}
+        document.body.removeChild(ta);
+        if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+      }
+
+      async function refreshGeneratedCode() {
+        const scopeEl = document.querySelector('input[name="backup-scope"]:checked');
+        const scope = scopeEl ? scopeEl.value : 'all';
+        backupCodeOutput.value = 'Generando código...';
+        try {
+          const code = await encodeBackupCode(scope);
+          backupCodeOutput.value = code;
+          backupCodeMeta.textContent = `${code.length} caracteres · listo para WhatsApp o Notas`;
+        } catch {
+          backupCodeOutput.value = '';
+          backupCodeMeta.textContent = 'Error al generar código';
+        }
+      }
+
+      function switchBackupTab(tab) {
+        if (tab === 'save') {
+          tabSave.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition';
+          tabLoad.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+          panelSave.classList.remove('hidden');
+          panelLoad.classList.add('hidden');
+          refreshGeneratedCode();
+        } else {
+          tabLoad.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition';
+          tabSave.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+          panelLoad.classList.remove('hidden');
+          panelSave.classList.add('hidden');
+          backupLoadError.classList.add('hidden');
+          backupImportModeBox.classList.add('hidden');
+          pendingImportSheets = null;
+          renderSessionRecents();
+        }
+      }
+
+      function openBackupModal(initialTab = 'save') {
+        backupModal.classList.remove('hidden');
+        backupModal.classList.add('flex');
+        switchBackupTab(initialTab);
+      }
+
+      function closeBackupModal() {
+        backupModal.classList.add('hidden');
+        backupModal.classList.remove('flex');
+      }
+
+      document.getElementById('btn-backup-modal').addEventListener('click', () => openBackupModal('save'));
+      document.getElementById('btn-notice-backup').addEventListener('click', () => openBackupModal('save'));
+      document.getElementById('btn-close-backup').addEventListener('click', closeBackupModal);
+      tabSave.addEventListener('click', () => switchBackupTab('save'));
+      tabLoad.addEventListener('click', () => switchBackupTab('load'));
+
+      document.querySelectorAll('input[name="backup-scope"]').forEach((radio) => {
+        radio.addEventListener('change', refreshGeneratedCode);
+      });
+
+      btnCopyCode.addEventListener('click', () => {
+        const code = backupCodeOutput.value.trim();
+        if (!code) return;
+        const scope = document.querySelector('input[name="backup-scope"]:checked')?.value || 'all';
+        copyTextSafely(code);
+        saveSessionRecent(scope, code);
+
+        if (scope === 'all' || appState.sheets.length === 1) {
+          hasUnsavedBackup = false;
+          updateBackupIndicatorUI();
+        }
+
+        btnCopyCodeText.textContent = 'Copiado ✓';
+        showToast('Código copiado al portapapeles');
+        setTimeout(() => {
+          btnCopyCodeText.textContent = 'Copiar código';
+        }, 1800);
+      });
+
+      document.getElementById('btn-download-file').addEventListener('click', () => {
+        const code = backupCodeOutput.value.trim();
+        if (!code) return;
+        const scope = document.querySelector('input[name="backup-scope"]:checked')?.value || 'all';
+        const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const slug =
+          scope === 'current'
+            ? (getActiveSheet().title || 'cuaderno').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+            : 'todos-los-cuadernos';
+        a.href = url;
+        a.download = `${slug}.acordes`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        saveSessionRecent(scope, code);
+        if (scope === 'all' || appState.sheets.length === 1) {
+          hasUnsavedBackup = false;
+          updateBackupIndicatorUI();
+        }
+        showToast('Archivo .acordes descargado');
+      });
+
+      async function handleLoadCodeString(codeStr) {
+        backupLoadError.classList.add('hidden');
+        backupImportModeBox.classList.add('hidden');
+        pendingImportSheets = null;
+
+        try {
+          const { scope, sheets } = await decodeBackupCode(codeStr);
+          if (scope === 'current') {
+            const imported = sheets[0];
+            appState.sheets.push(imported);
+            appState.activeSheetId = imported.id;
+            saveState(true);
+            renderAll();
+            closeBackupModal();
+            showToast(`Cuaderno "${imported.title}" cargado`);
+          } else {
+            pendingImportSheets = sheets;
+            const totalChords = sheets.reduce((a, s) => a + s.chords.length, 0);
+            backupImportSummary.textContent = `Código válido: ${sheets.length} ${sheets.length === 1 ? 'cuaderno' : 'cuadernos'} (${totalChords} acordes). ¿Cómo deseas cargarlos?`;
+            backupImportModeBox.classList.remove('hidden');
+          }
+        } catch (err) {
+          backupLoadError.textContent = err.message || 'No se pudo leer el código.';
+          backupLoadError.classList.remove('hidden');
+        }
+      }
+
+      document.getElementById('btn-load-code').addEventListener('click', () => {
+        handleLoadCodeString(backupCodeInput.value);
+      });
+
+      document.getElementById('btn-import-merge').addEventListener('click', () => {
+        if (!pendingImportSheets) return;
+        appState.sheets.push(...pendingImportSheets);
+        appState.activeSheetId = pendingImportSheets[0].id;
+        saveState(true);
+        renderAll();
+        closeBackupModal();
+        showToast('Cuadernos agregados');
+      });
+
+      document.getElementById('btn-import-replace').addEventListener('click', () => {
+        if (!pendingImportSheets) return;
+        appState.sheets = pendingImportSheets;
+        appState.activeSheetId = pendingImportSheets[0].id;
+        hasUnsavedBackup = false;
+        saveState(false);
+        renderAll();
+        closeBackupModal();
+        showToast('Cuadernos restaurados');
+      });
+
+      document.getElementById('input-upload-file').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          backupCodeInput.value = String(reader.result || '').trim();
+          handleLoadCodeString(backupCodeInput.value);
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      sessionRecentsList.addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('[data-recent-copy]');
+        const openBtn = e.target.closest('[data-recent-open]');
+        const recents = loadSessionRecents();
+
+        if (copyBtn) {
+          const item = recents.find((r) => r.id === copyBtn.dataset.recentCopy);
+          if (item) {
+            copyTextSafely(item.code);
+            showToast('Código copiado');
+          }
+        } else if (openBtn) {
+          const item = recents.find((r) => r.id === openBtn.dataset.recentOpen);
+          if (item) {
+            backupCodeInput.value = item.code;
+            handleLoadCodeString(item.code);
+          }
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!chordModal.classList.contains('hidden')) closeChordModal();
+          if (!backupModal.classList.contains('hidden')) closeBackupModal();
+          if (!confirmModal.classList.contains('hidden')) closeConfirm();
+        }
+      });
+
+      window.addEventListener('beforeunload', (e) => {
+        if (hasUnsavedBackup && getTotalChordsCount() > 0) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      // =========================================================
+      // 11. INICIALIZACIÓN
+      // =========================================================
+      populateFretFromSelect();
+      renderAll();
+      updateBackupIndicatorUI();
+    })();
+  </script>
+</body>
+</html>
